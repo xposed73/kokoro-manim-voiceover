@@ -1,27 +1,46 @@
-"""
-Kokoro Manim Voiceover - Professional TTS Library for Manim Animations
-
-A high-quality text-to-speech library that integrates seamlessly with Manim
-animations using the Kokoro-82M model for natural-sounding voiceovers.
+"""Kokoro Manim Voiceover — Kokoro-82M TTS integration for Manim Voiceover.
 
 Author: Nadeem Akhtar Khan
 License: MIT
-Version: 0.1.2
+Version: 0.2.0
 """
 
-from .koko import KokoroService
+from .koko import (
+    DEFAULT_VOICE,
+    KokoroService,
+    clear_model_cache,
+    normalize_and_quantize,
+)
+from .models import get_cache_dir, resolve_model_paths
+from .phonemes import (
+    LETTER_PHONEMES,
+    SpeechSegment,
+    apply_pronunciations,
+    parse_speech_segments,
+)
 
-__version__ = "0.1.5"
+__version__ = "0.2.0"
 __author__ = "Nadeem Akhtar Khan"
 __email__ = "nadeemak755@gmail.com"
 __license__ = "MIT"
-__description__ = "Professional library for generating high-quality voiceovers in Manim animations using Kokoro-82M model"
+__description__ = (
+    "Generate local voiceovers in Manim animations using the Kokoro-82M ONNX model."
+)
 
 __all__ = [
-    'KokoroService',
-    '__version__',
-    '__author__',
-    '__email__',
-    '__license__',
-    '__description__'
+    "DEFAULT_VOICE",
+    "LETTER_PHONEMES",
+    "KokoroService",
+    "SpeechSegment",
+    "__author__",
+    "__description__",
+    "__email__",
+    "__license__",
+    "__version__",
+    "apply_pronunciations",
+    "clear_model_cache",
+    "get_cache_dir",
+    "normalize_and_quantize",
+    "parse_speech_segments",
+    "resolve_model_paths",
 ]

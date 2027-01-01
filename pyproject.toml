@@ -1,19 +1,15 @@
 [project]
 name = "kokoro-manim-voiceover"
-version = "0.1.5"
-description = "Professional library for generating high-quality voiceovers in Manim animations using Kokoro-82M model"
+version = "0.2.0"
+description = "Generate fast, local Kokoro-82M voiceovers in Manim animations with caching, Misaki phonemes, and hardware-accelerated ONNX Runtime support."
 readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.11"
 dependencies = [
     "kokoro-onnx>=0.3.6",
     "manim>=0.19.0",
     "manim-voiceover>=0.3.7",
-    "soundfile>=0.13.0",
     "numpy>=1.21.0",
     "scipy>=1.7.0",
-    "setuptools>=75.8.0",
-    "tqdm>=4.64.0",
-    "manim-dsa>=0.4.0",
 ]
 authors = [
     {name = "Nadeem Akhtar Khan", email = "nadeemak755@gmail.com"}
@@ -22,7 +18,17 @@ maintainers = [
     {name = "Nadeem Akhtar Khan", email = "nadeemak755@gmail.com"}
 ]
 license = "MIT"
-keywords = ["manim", "voiceover", "text-to-speech", "kokoro", "animation", "tts", "ai-voice"]
+keywords = [
+    "manim",
+    "voiceover",
+    "text-to-speech",
+    "kokoro",
+    "onnx",
+    "misaki",
+    "animation",
+    "tts",
+    "ai-voice",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -38,22 +44,24 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+samples = [
+    "manim-dsa>=0.4.0",
+]
 dev = [
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "isort>=5.12.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.8.0",
+    "mypy>=1.11.0",
+    "build>=1.2.0",
+    "twine>=5.1.0",
 ]
 
 [project.urls]
 Homepage = "https://github.com/xposed73/kokoro-manim-voiceover"
 Repository = "https://github.com/xposed73/kokoro-manim-voiceover"
 Documentation = "https://github.com/xposed73/kokoro-manim-voiceover#readme"
+Changelog = "https://github.com/xposed73/kokoro-manim-voiceover/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/xposed73/kokoro-manim-voiceover/issues"
-
-
 
 [project.scripts]
 kokoro-mv-setup = "kokoro_mv.setup:main"
@@ -66,34 +74,30 @@ build-backend = "setuptools.build_meta"
 where = ["."]
 include = ["kokoro_mv*"]
 
-[tool.setuptools.package-data]
-kokoro_mv = ["*.txt", "*.md"]
-
-# UV-specific configurations
-[tool.uv]
-dev-dependencies = [
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "isort>=5.12.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0",
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.8.0",
+    "mypy>=1.11.0",
+    "build>=1.2.0",
+    "twine>=5.1.0",
 ]
 
-[tool.uv.sources]
-# Add any custom source configurations if needed
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
 
-# Development and build configurations
-[tool.black]
+[tool.ruff]
 line-length = 88
-target-version = ['py311', 'py312', 'py313']
+target-version = "py311"
 
-[tool.isort]
-profile = "black"
-line_length = 88
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B"]
 
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+ignore_missing_imports = true

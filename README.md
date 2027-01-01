@@ -1,33 +1,43 @@
 # Kokoro Manim Voiceover
 
-Professional library for generating high-quality voiceovers in Manim animations using the Kokoro-82M model.
+[![CI](https://github.com/xposed73/kokoro-manim-voiceover/actions/workflows/ci.yml/badge.svg)](https://github.com/xposed73/kokoro-manim-voiceover/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/kokoro-manim-voiceover.svg)](https://pypi.org/project/kokoro-manim-voiceover/)
+[![Python versions](https://img.shields.io/pypi/pyversions/kokoro-manim-voiceover.svg)](https://pypi.org/project/kokoro-manim-voiceover/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Local, fast, high-quality text-to-speech voiceovers for [Manim](https://www.manim.community/) animations using the **Kokoro-82M** ONNX model.
+
+## What's New in v0.2.0
+
+- **Shared ONNX model cache:** reuses loaded `Kokoro` sessions across scenes in the same process instead of reloading ~337 MB every time.
+- **Direct WAV output (`output_format="wav"`):** skips `ffmpeg` MP3 transcoding overhead per clip.
+- **ONNX Runtime acceleration:** pass `providers=["CUDAExecutionProvider", "CPUExecutionProvider"]` or `CoreMLExecutionProvider` plus thread controls (`ORT_ENABLE_ALL` enabled automatically).
+- **Misaki inline phonemes (`[word](/IPA/)`) & `is_phonemes=True`:** fixes [#1](https://github.com/xposed73/kokoro-manim-voiceover/issues/1).
+- **Literal pronunciation overrides (`pronunciations={...}` + `LETTER_PHONEMES`):** addresses [#8](https://github.com/xposed73/kokoro-manim-voiceover/issues/8) (for example pronouncing the letter `a` as `"ay"`).
+- **Shared atomic model caching:** downloads `kokoro-v1.0.onnx` and `voices-v1.0.bin` once into `~/.cache/kokoro-manim-voiceover` (via `.part` atomic rename) instead of duplicating files in every project folder. Existing CWD files from v0.1.x are still reused.
+- **Bug fixes:** cache key now includes `speed`, `output_format`, `normalize`, `is_phonemes`, and `pronunciations`; fixed orphaned temp `.wav` cleanup bug; fixed default empty `voice`; removed unused runtime deps (`manim-dsa` moved to optional `[samples]` extra).
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
 ## Installation
 
-### From PyPI (Recommended)
 ```bash
 pip install kokoro-manim-voiceover
 ```
 
-### Using uv (Alternative)
+With `uv`:
+
 ```bash
-# For new projects
-uv init my-project
-cd my-project
 uv add kokoro-manim-voiceover
-
-# Or install directly
-uv pip install kokoro-manim-voiceover
 ```
 
-**Note:** `uv` is a modern, high-performance Python package manager that offers significantly faster installations and better dependency resolution than pip. It's fully compatible with existing Python workflows.
+To run the included `manim-dsa` sample scenes:
 
-### From Source
 ```bash
-git clone https://github.com/xposed73/kokoro-manim-voiceover.git
-cd kokoro-manim-voiceover
-pip install -e .
+pip install "kokoro-manim-voiceover[samples]"
 ```
+
+For GPU / Apple Silicon acceleration, install the matching ONNX Runtime backend (for example `onnxruntime-gpu` or `onnxruntime-silicon` / CoreML build).
 
 ## Quick Start
 
@@ -36,268 +46,150 @@ from manim import *
 from manim_voiceover import VoiceoverScene
 from kokoro_mv import KokoroService
 
+
 class MyAnimation(VoiceoverScene):
     def construct(self):
         self.set_speech_service(KokoroService(voice="af_sarah", lang="en-us"))
-        
+
         with self.voiceover(text="Hello, this is my first voiceover!") as tracker:
             self.play(Write(Text("Hello, this is my first voiceover!")), run_time=tracker.duration)
 ```
 
+## Performance & Configuration
+
+```python
+service = KokoroService(
+    voice="af_sarah",
+    speed=1.1,
+    lang="en-us",
+    volume=1.0,
+    output_format="wav",  # Skip ffmpeg/MP3 transcoding for faster renders
+    providers=["CoreMLExecutionProvider", "CPUExecutionProvider"],  # Auto-falls back
+    intra_op_num_threads=4,
+    use_model_cache=True,  # Share loaded ONNX session across scenes
+)
+```
+
+### Micro-benchmarks
+
+Measured locally via `python benchmarks/bench_audio.py` (Python 3.12.16, NumPy 2.6.0, Apple Silicon macOS):
+
+| Benchmark | v0.1.5 | v0.2.0 | Improvement |
+|---|---|---|---|
+| Normalize + int16 PCM (60s @ 24 kHz, avg 100 runs) | 2.20 ms · 16.48 MiB peak | 2.05 ms · 10.99 MiB peak | **1.08× faster · 33.3% less peak memory** |
+| 5× `KokoroService` init (50 ms simulated load) | 277.1 ms | 53.7 ms | **5.16× faster** (real ONNX loads are larger) |
+
+## Phonemes & Literal Pronunciation (Issues #1 & #8)
+
+### Inline Misaki-style IPA markup
+
+```python
+text = "[Misaki](/misˈɑki/) is a G2P engine designed for [Kokoro](/kˈOkəɹO/) models."
+with self.voiceover(text=text) as tracker:
+    ...
+```
+
+### Literal letter pronunciation
+
+To pronounce `"a"` as the letter name instead of the article `"uh"`:
+
+```python
+from kokoro_mv import KokoroService, LETTER_PHONEMES
+
+service = KokoroService(
+    voice="af_sarah",
+    lang="en-us",
+    pronunciations={"a": LETTER_PHONEMES["A"]},  # {"a": "ˈeɪ"}
+)
+```
+
+Or inline on a single line:
+
+```python
+with self.voiceover(text="Say [a](/ˈeɪ/), not as in a bus.") as tracker:
+    ...
+```
+
+### Pre-phonemized input
+
+```python
+service = KokoroService(voice="af_sarah", is_phonemes=True)
+with self.voiceover(text="həˈloʊ wɹld") as tracker:
+    ...
+```
+
+*(Requires `kokoro-onnx>=0.4.0` for `is_phonemes=True`.)*
+
+## Model Files & CLI
+
+On first run, `kokoro-v1.0.onnx` and `voices-v1.0.bin` (~337 MB combined) download atomically to `~/.cache/kokoro-manim-voiceover`. Override with `$KOKORO_MV_CACHE_DIR` or `$XDG_CACHE_HOME`. Existing files in the current working directory are still detected and reused.
+
+```bash
+kokoro-mv-setup --check        # Exit 0 if model files are present, 1 otherwise
+kokoro-mv-setup --yes          # Pre-download non-interactively (CI / Docker)
+kokoro-mv-setup --cache-dir /path/to/models --yes
+```
+
 ## Voices (Kokoro-82M)
 
-This library uses the Kokoro-82M voice models. Below is a curated list of available voices grouped by language, adapted from the upstream model's VOICES.md.
+### English (American) — `lang="en-us"`
+`af_heart, af_alloy, af_aoede, af_bella, af_jessica, af_kore, af_nicole, af_nova, af_river, af_sarah, af_sky, am_adam, am_echo, am_eric, am_fenrir, am_liam, am_michael, am_onyx, am_puck, am_santa`
 
-Note: Voice quality varies by dataset size/quality. Some languages have fewer voices and may rely on fallback G2P. See the Kokoro-82M model card for details.
+### English (British) — `lang="en-gb"`
+`bf_alice, bf_emma, bf_isabella, bf_lily, bm_daniel, bm_fable, bm_george, bm_lewis`
 
-### English (American)
-```
-af_heart, af_alloy, af_aoede, af_bella, af_jessica, af_kore,
-af_nicole, af_nova, af_river, af_sarah, af_sky,
-am_adam, am_echo, am_eric, am_fenrir, am_liam, am_michael,
-am_onyx, am_puck, am_santa
-```
+### Japanese — `lang="ja"`
+`jf_alpha, jf_gongitsune, jf_nezumi, jf_tebukuro, jm_kumo`
 
-### English (British)
-```
-bf_alice, bf_emma, bf_isabella, bf_lily,
-bm_daniel, bm_fable, bm_george, bm_lewis
-```
+### Mandarin Chinese — `lang="cmn"`
+`zf_xiaobei, zf_xiaoni, zf_xiaoxiao, zf_xiaoyi, zm_yunjian, zm_yunxi, zm_yunxia, zm_yunyang`
 
-### Japanese
-```
-jf_alpha, jf_gongitsune, jf_nezumi, jf_tebukuro,
-jm_kumo
-```
+### Spanish (`es`), French (`fr-fr`), Hindi (`hi`), Italian (`it`), Brazilian Portuguese (`pt-br`)
+- Spanish: `ef_dora, em_alex, em_santa`
+- French: `ff_siwis`
+- Hindi: `hf_alpha, hf_beta, hm_omega, hm_psi`
+- Italian: `if_sara, im_nicola`
+- Brazilian Portuguese: `pf_dora, pm_alex, pm_santa`
 
-### Mandarin Chinese
-```
-zf_xiaobei, zf_xiaoni, zf_xiaoxiao, zf_xiaoyi,
-zm_yunjian, zm_yunxi, zm_yunxia, zm_yunyang
-```
-
-### Spanish
-```
-ef_dora, em_alex, em_santa
-```
-
-### French
-```
-ff_siwis
-```
-
-### Hindi
-```
-hf_alpha, hf_beta, hm_omega, hm_psi
-```
-
-### Italian
-```
-if_sara, im_nicola
-```
-
-### Brazilian Portuguese
-```
-pf_dora, pm_alex, pm_santa
-```
-
-### Selecting voices and languages
-- Set `voice` to one of the codes above.
-- Set `lang` to match your target locale. Recommended codes for phonemizer compatibility:
-  - English (US): `en-us`
-  - English (GB): `en-gb`
-  - Japanese: `ja`
-  - Mandarin Chinese: `cmn` (instead of `zh`)
-  - Spanish: `es`
-  - French: `fr-fr` (instead of `fr`)
-  - Hindi: `hi`
-  - Italian: `it`
-  - Brazilian Portuguese: `pt-br`
-
-Example:
-```python
-self.set_speech_service(KokoroService(voice="hf_alpha", lang="hi"))
-```
-
-Source: Kokoro-82M VOICES.md by hexgrad (Apache-2.0).
+Source: Kokoro-82M `VOICES.md` by hexgrad (Apache-2.0).
 
 ## Video Samples
 
-Preview recordings rendered from the included sample scenes:
+- **English (US):** https://github.com/user-attachments/assets/d1b0de7a-42fb-4e46-a2c7-6ec0f2a37006
+- **English (GB):** https://github.com/user-attachments/assets/12e01a68-35b6-435d-9cfe-5f414f16210a
+- **Hindi:** https://github.com/user-attachments/assets/cc131788-03f7-4157-bb4e-db074f328d3e
+- **Mandarin Chinese:** https://github.com/user-attachments/assets/cc9cacd6-001e-43f8-a441-14ad20da6cfa
+- **French:** https://github.com/user-attachments/assets/f3c7eed1-b5c0-4423-a62a-19d56405d486
+- **Italian:** https://github.com/user-attachments/assets/d2fd228e-0179-4008-9e5f-464b5cbfe053
+- **Portuguese (BR):** https://github.com/user-attachments/assets/ed17f48f-e541-4b2a-b820-f0a13b175df8
 
-### Mandarin Chinese
-https://github.com/user-attachments/assets/cc9cacd6-001e-43f8-a441-14ad20da6cfa
+Run any sample in `samples/`:
 
-### English (GB)
-https://github.com/user-attachments/assets/12e01a68-35b6-435d-9cfe-5f414f16210a
-
-### English (US)
-https://github.com/user-attachments/assets/d1b0de7a-42fb-4e46-a2c7-6ec0f2a37006
-
-### French 
-https://github.com/user-attachments/assets/f3c7eed1-b5c0-4423-a62a-19d56405d486
-
-### Hindi
-https://github.com/user-attachments/assets/cc131788-03f7-4157-bb4e-db074f328d3e
-
-### Italian
-https://github.com/user-attachments/assets/d2fd228e-0179-4008-9e5f-464b5cbfe053
-
-### Portuguese
-https://github.com/user-attachments/assets/ed17f48f-e541-4b2a-b820-f0a13b175df8
-
-
-## Sample Scenes (code)
-
-Code examples for each language are available in the `samples/` folder. Each file sets an appropriate `voice` and `lang` and renders the same demo scene.
-
-- `samples/english_us.py` → voice `af_sarah`, lang `en-us`
-- `samples/english_gb.py` → voice `bf_emma`, lang `en-gb`
-- `samples/hindi.py` → voice `hf_alpha`, lang `hi`
-- `samples/chinese_mandarin.py` → voice `zf_xiaobei`, lang `cmn`
-- `samples/spanish.py` → voice `ef_dora`, lang `es`
-- `samples/french.py` → voice `ff_siwis`, lang `fr-fr`
-- `samples/italian.py` → voice `if_sara`, lang `it`
-- `samples/portuguese_br.py` → voice `pf_dora`, lang `pt-br`
-
-Run any sample (replace the filename as needed):
 ```bash
-# Option A: from repository root
+pip install "kokoro-manim-voiceover[samples]"
 manim -pql samples/english_us.py Example
-# or with uv
-uv run manim -pql samples/english_us.py Example
-
-# Option B: cd into samples first
-cd samples
-manim -pql english_us.py Example
 ```
 
-Notes:
-- For Japanese and Mandarin, ensure eSpeak NG is installed and `lang` codes are set as above (e.g., `cmn` for Mandarin) to avoid phonemizer issues.
-- If you encounter “phonemes too long” errors, split long narration into multiple `with self.voiceover(...)` blocks.
-- The sample scenes use the `manim-dsa` library for data-structure visuals. Install it first if needed:
-  ```bash
-  pip install manim-dsa
-  # OR
-  uv add manim-dsa
-  ```
+## Development
 
-## Usage Examples
-
-### Basic Animation
-```python
-class BasicExample(VoiceoverScene):
-    def construct(self):
-        self.set_speech_service(KokoroService(voice="af_sarah", lang="en-us"))
-        
-        circle = Circle()
-        square = Square().shift(2 * RIGHT)
-        
-        with self.voiceover(text="This circle is drawn as I speak.") as tracker:
-            self.play(Create(circle), run_time=tracker.duration)
-        
-        with self.voiceover(text="Now let's transform it into a square.") as tracker:
-            self.play(Transform(circle, square), run_time=tracker.duration)
+```bash
+git clone https://github.com/xposed73/kokoro-manim-voiceover.git
+cd kokoro-manim-voiceover
+pip install --no-deps -e .
+pip install numpy scipy pytest pytest-cov ruff mypy
+ruff check kokoro_mv tests benchmarks
+mypy kokoro_mv
+pytest --cov=kokoro_mv --cov-report=term-missing
 ```
 
-### Custom Configuration
-```python
-service = KokoroService(
-    voice="af_sarah",    # Female voice
-    speed=1.2,           # 20% faster
-    lang="en-us",        # Language setting
-    volume=1.2           # Volume
-)
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## Requirements
 
 - Python 3.11+
-- Dependencies are automatically installed
-
-## Model Files
-
-The library automatically downloads required model files (~220MB) on first use.
-
-## Development
-
-### Setting up development environment
-
-#### Using uv (Recommended)
-```bash
-# Clone the repository
-git clone https://github.com/xposed73/kokoro-manim-voiceover.git
-cd kokoro-manim-voiceover
-
-# Install in development mode with all dependencies
-uv sync --dev
-
-# Run tests
-uv run pytest
-
-# Format code
-uv run black .
-uv run isort .
-
-# Type checking
-uv run mypy .
-```
-
-#### Using pip
-```bash
-# Clone the repository
-git clone https://github.com/xposed73/kokoro-manim-voiceover.git
-cd kokoro-manim-voiceover
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install in development mode
-pip install -e ".[dev]"
-
-# Run tests
-pytest
-
-# Format code
-black .
-isort .
-```
-
-## Publishing to PyPI
-
-To publish this package to PyPI:
-
-1. **Install build tools:**
-   ```bash
-   pip install build twine
-   ```
-
-2. **Build the package:**
-   ```bash
-   python -m build
-   ```
-   This creates `dist/` directory with wheel and source distribution files.
-
-3. **Upload to PyPI (TestPyPI first for testing):**
-   ```bash
-   # Test on TestPyPI
-   twine upload --repository-url https://test.pypi.org/legacy/ dist/*
-   
-   # Once verified, upload to production PyPI
-   twine upload dist/*
-   ```
-
-4. **Verify installation:**
-   ```bash
-   pip install kokoro-manim-voiceover
-   ```
-
-**Note:** You'll need PyPI credentials (API token recommended). Create one at [pypi.org/manage/account/token/](https://pypi.org/manage/account/token/)
+- `ffmpeg` (only required when using default `output_format="mp3"`; not needed for `output_format="wav"`)
+- `espeak-ng` for Japanese/Mandarin G2P when using raw text
 
 ## License
 
-
-MIT License
-
-
+MIT License. See [LICENSE](LICENSE).
