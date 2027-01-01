@@ -1,6 +1,6 @@
 [project]
 name = "kokoro-manim-voiceover"
-version = "0.2.0"
+version = "0.2.1"
 description = "Generate fast, local Kokoro-82M voiceovers in Manim animations with caching, Misaki phonemes, and hardware-accelerated ONNX Runtime support."
 readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.11"

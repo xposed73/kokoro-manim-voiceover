@@ -32,7 +32,7 @@ from manim_voiceover.services.base import SpeechService
 from scipy.io.wavfile import write as write_wav
 
 from .models import ensure_model_files
-from .phonemes import parse_speech_segments
+from .phonemes import join_phoneme_segments, parse_speech_segments
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +292,29 @@ class KokoroService(SpeechService):
                 speed=speed,
                 lang=lang,
                 is_phonemes=segments[0].is_phonemes,
+            )
+        elif (
+            hasattr(self.kokoro, "tokenizer")
+            and hasattr(self.kokoro.tokenizer, "phonemize")
+            and _supports_keyword(self.kokoro.create, "is_phonemes")
+        ):
+            # Single-pass splicing: phonemize plain-text spans and splice raw IPA
+            # spans together so prosody stays continuous and ONNX runs only once.
+            phoneme_parts: List[str] = []
+            for seg in segments:
+                if seg.is_phonemes:
+                    phoneme_parts.append(seg.content)
+                else:
+                    phoneme_parts.append(
+                        self.kokoro.tokenizer.phonemize(seg.content, lang)
+                    )
+            combined = join_phoneme_segments(phoneme_parts)
+            samples, sample_rate = self._synthesize_segment(
+                combined,
+                voice_name=voice_name,
+                speed=speed,
+                lang=lang,
+                is_phonemes=True,
             )
         else:
             chunks: List[np.ndarray] = []

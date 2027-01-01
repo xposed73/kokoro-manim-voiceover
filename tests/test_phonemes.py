@@ -7,6 +7,7 @@ from kokoro_mv.phonemes import (
     SpeechSegment,
     apply_pronunciations,
     has_inline_phonemes,
+    join_phoneme_segments,
     parse_speech_segments,
 )
 
@@ -74,3 +75,11 @@ def test_parse_pronunciations_round_trip() -> None:
         SpeechSegment("ˈeɪ", is_phonemes=True),
         SpeechSegment("bus.", is_phonemes=False),
     ]
+
+
+def test_join_phoneme_segments_attaches_punctuation() -> None:
+    assert (
+        join_phoneme_segments(["sˈeɪ", "ˈeɪ", ", nˈɑːt ɐ bˈʌs", "."])
+        == "sˈeɪ ˈeɪ, nˈɑːt ɐ bˈʌs."
+    )
+    assert join_phoneme_segments(["", "   "]) == ""

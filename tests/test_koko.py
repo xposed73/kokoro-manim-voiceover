@@ -256,6 +256,39 @@ def test_misaki_inline_phonemes_and_literal_pronunciation(
     assert len(data) == 240 * 4
 
 
+def test_single_pass_phoneme_splicing_with_tokenizer(
+    model_files: tuple[str, str], tmp_path: Path
+) -> None:
+    m, v = model_files
+    svc = KokoroService(
+        model_path=m,
+        voices_path=v,
+        output_format="wav",
+        cache_dir=str(tmp_path),
+    )
+
+    class _FakeTokenizer:
+        def phonemize(self, text: str, lang: str = "en-us") -> str:
+            return f"<{lang}:{text}>"
+
+    svc.kokoro.tokenizer = _FakeTokenizer()  # type: ignore[attr-defined]
+    out = tmp_path / "spliced.wav"
+    svc.text_to_speech(
+        "Say [a](/ˈeɪ/), not as in a bus.",
+        str(out),
+        voice_name="af_sarah",
+        speed=1.0,
+        lang="en-us",
+    )
+    assert len(svc.kokoro.calls) == 1
+    call = svc.kokoro.calls[0]
+    assert call["is_phonemes"] is True
+    assert call["text"] == "<en-us:Say> ˈeɪ <en-us:, not as in a bus.>"
+    sr, data = wavfile.read(str(out))
+    assert sr == 24000
+    assert len(data) == 240
+
+
 def test_custom_legacy_engine_still_works(
     model_files: tuple[str, str], tmp_path: Path
 ) -> None:

@@ -5,6 +5,12 @@ All notable changes to `kokoro-manim-voiceover` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2027-01-01
+
+### Improved
+- **Single-pass phoneme splicing** for Issue [#8](https://github.com/xposed73/kokoro-manim-voiceover/issues/8) and Issue [#1](https://github.com/xposed73/kokoro-manim-voiceover/issues/1): when `kokoro.tokenizer.phonemize` is available, plain-text spans are phonemized and spliced directly with `[word](/IPA/)` spans into **one** `kokoro.create(..., is_phonemes=True)` call instead of concatenating separate waveform chunks. This preserves natural sentence prosody and avoids redundant ONNX inference calls.
+- Added `join_phoneme_segments()` helper to keep punctuation attached cleanly after spliced phoneme spans (for example `"sˈeɪ ˈeɪ, nˈɑːt ..."`).
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

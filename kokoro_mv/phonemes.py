@@ -106,6 +106,19 @@ def apply_pronunciations(
     return "".join(parts)
 
 
+# Matches punctuation that should attach directly to the preceding phoneme span.
+_PUNCT_SPACE_RE = re.compile(r"\s+([,.;:!?—…])")
+
+
+def join_phoneme_segments(parts: List[str]) -> str:
+    """Join phoneme strings cleanly without stray spaces before punctuation."""
+    cleaned = [p.strip() for p in parts if p and p.strip()]
+    if not cleaned:
+        return ""
+    joined = " ".join(cleaned)
+    return _PUNCT_SPACE_RE.sub(r"\1", joined)
+
+
 def parse_speech_segments(
     text: str,
     *,
